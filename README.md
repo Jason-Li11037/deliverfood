@@ -1,6 +1,17 @@
-# deliverfood
+# DeliverFood
 
-A Spring Boot based online food ordering system.
+Full-stack food ordering app: sign up, browse restaurant menus, build a cart and check out.
+A Spring Boot REST API secured with Spring Security and backed by PostgreSQL, with a React + Ant Design client.
+
+![Java 21](https://img.shields.io/badge/Java-21-orange) ![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F) ![React 18](https://img.shields.io/badge/React-18-61DAFB) ![PostgreSQL 15](https://img.shields.io/badge/PostgreSQL-15-336791) ![Docker](https://img.shields.io/badge/Docker-ready-2496ED)
+
+## Highlights
+
+- **Session-based auth with Spring Security**: form login, `JdbcUserDetailsManager`, bcrypt-hashed passwords and route-level authorization.
+- **Layered backend**: controllers, services and Spring Data JDBC repositories, with DTOs kept apart from entities.
+- **Per-user cart caching with Caffeine**: the entry is evicted on add-to-cart and checkout, so a cart is never stale.
+- **Containerized and configured from the environment**: Dockerfile for linux/amd64, PostgreSQL through Docker Compose, and a deployment outline for AWS App Runner with RDS.
+- **Unit-tested service logic**: JUnit 5 and Mockito tests for the cart service.
 
 ## Tech stack
 
