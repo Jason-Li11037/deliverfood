@@ -1,12 +1,12 @@
 export const login = (credentials) => {
-  const loginUrl = `/login?username=${credentials.username}&password=${credentials.password}`;
-
-  // fetch will return something called a Promise
-  return fetch(loginUrl, {
+  // Spring Security's form login reads the parameters from the request body,
+  // so the password never appears in the URL or in access logs
+  return fetch("/login", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    body: new URLSearchParams({
+      username: credentials.username,
+      password: credentials.password,
+    }),
   }).then((response) => {
     if (response.status < 200 || response.status >= 300) {
       throw Error("Fail to log in");
