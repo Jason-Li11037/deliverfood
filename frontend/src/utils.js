@@ -24,6 +24,9 @@ export const signup = (data) => {
     },
     body: JSON.stringify(data), // convert a JavaScript object (data) into a JSON string representation.
   }).then((response) => {
+    if (response.status === 409) {
+      throw Error("This email is already registered");
+    }
     if (response.status < 200 || response.status >= 300) {
       throw Error("Fail to sign up");
     }

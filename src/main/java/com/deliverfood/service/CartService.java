@@ -3,6 +3,7 @@ package com.deliverfood.service;
 import com.deliverfood.entity.CartEntity;
 import com.deliverfood.entity.MenuItemEntity;
 import com.deliverfood.entity.OrderItemEntity;
+import com.deliverfood.exception.MenuItemNotFoundException;
 import com.deliverfood.model.CartDto;
 import com.deliverfood.model.OrderItemDto;
 import com.deliverfood.repository.CartRepository;
@@ -36,7 +37,8 @@ public class CartService {
     @Transactional
     public void addMenuItemToCart(long customerId, long menuItemId) {
         CartEntity cart = cartRepository.getByCustomerId(customerId);
-        MenuItemEntity menuItem = menuItemRepository.findById(menuItemId).get();
+        MenuItemEntity menuItem = menuItemRepository.findById(menuItemId)
+                .orElseThrow(() -> new MenuItemNotFoundException(menuItemId));
         OrderItemEntity orderItem = orderItemRepository.findByCartIdAndMenuItemId(cart.id(), menuItem.id());
 
         Long orderItemId;

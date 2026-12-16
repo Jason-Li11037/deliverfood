@@ -2,12 +2,14 @@ package com.deliverfood.service;
 
 import com.deliverfood.entity.CartEntity;
 import com.deliverfood.entity.CustomerEntity;
+import com.deliverfood.exception.EmailAlreadyRegisteredException;
 import com.deliverfood.repository.CartRepository;
 import com.deliverfood.repository.CustomerRepository;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.UserDetailsManager;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +40,11 @@ public class CustomerService {
                 .password(passwordEncoder.encode(password))
                 .roles("USER")
                 .build();
-        userDetailsManager.createUser(user);
+        try {
+            userDetailsManager.createUser(user);
+        } catch (DuplicateKeyException e) {
+            throw new EmailAlreadyRegisteredException();
+        }
         customerRepository.updateNameByEmail(email, firstName, lastName);
 
         CustomerEntity savedCustomer = customerRepository.findByEmail(email);
