@@ -14,7 +14,7 @@ flowchart LR
     C --> S[Services<br/>cart, menu, restaurant, customer]
     S --> R[Repositories<br/>Spring Data JDBC]
     R --> D[(PostgreSQL)]
-    S -.-> K[(Caffeine cache)]
+    S -.->|restaurant menus| K[(Caffeine cache)]
     SEC[Spring Security<br/>form login + session] -.-> C
 ```
 
@@ -25,7 +25,7 @@ flowchart LR
 | Services | business logic and transactions; the cart is bound to the signed-in customer | `service/` |
 | Repositories | Spring Data JDBC interfaces with a few custom `@Query` methods | `repository/` |
 | Security | form login, 401 for anonymous access to protected paths, bcrypt password hashes, users in the database | `AppConfig.java` |
-| Cache | restaurants and each customer's cart, 60 seconds, cart evicted on every change | `RestaurantService`, `CartService` |
+| Cache | the restaurant list, 60 seconds; carts are always read from the database | `RestaurantService` |
 
 ### Data model
 
@@ -38,7 +38,7 @@ erDiagram
     menu_items ||--o{ order_items : "is ordered as"
 ```
 
-Deleting a customer, restaurant, cart or menu item cascades to the rows that depend on it. `database-init.sql` recreates the schema and loads the seed restaurants and menus at every start.
+Deleting a customer, restaurant, cart or menu item cascades to the rows that depend on it. With the `dev` profile, `database-init.sql` recreates the schema and loads the seed restaurants and menus at every start.
 
 ## Run it
 
@@ -46,7 +46,7 @@ Requirements: JDK 21, Docker, Node.js 20 or later.
 
 ```bash
 docker compose up -d                 # PostgreSQL on localhost:5432
-./gradlew bootRun                    # API on http://localhost:8080
+SPRING_PROFILES_ACTIVE=dev ./gradlew bootRun   # API on http://localhost:8080
 ```
 
 In a second terminal:
@@ -61,7 +61,7 @@ Or build the client once and let the back end serve it on a single port:
 
 ```bash
 cd frontend && npm run build && cd ..
-./gradlew bootRun --args="--spring.web.resources.static-locations=file:frontend/build/"
+SPRING_PROFILES_ACTIVE=dev ./gradlew bootRun --args="--spring.web.resources.static-locations=file:frontend/build/"
 ```
 
 ## Walkthrough
@@ -72,6 +72,7 @@ cd frontend && npm run build && cd ..
 4. **Add dishes.** Click the `+` button on a card. Each button has its own loading state and shows a message when the item is added.
 5. **Review the cart.** Click *Cart*. The drawer lists the items and the total price at the bottom.
 6. **Check out.** Click *Checkout*. The drawer closes with a confirmation, and opening the cart again shows it empty.
+7. **Reload and log out.** Reloading the page keeps you signed in. *Log out* returns to the login form.
 
 ## The same flow with curl
 
@@ -94,16 +95,17 @@ curl localhost:8080/cart                                     # 401 without the c
 
 - **One request path, three layers.** `POST /cart` goes from `CartController` to `CartService` to the repositories. The controller never touches the database, and the service never sees HTTP.
 - **The user comes from the session, not from the request.** The cart endpoints take the signed-in `User` from Spring Security, so a client cannot read or change someone else's cart by changing an id.
-- **Caching that stays correct.** Reading a cart is cached for 60 seconds, and adding an item or checking out evicts that customer's entry, so the next read is fresh. `CartServiceTests` covers the cart logic with mocked repositories, so those tests need no database.
-- **Everything is configurable from the environment.** The database host, port, user and password, and whether the schema is recreated, are environment variables, so the same jar or Docker image runs locally and in the cloud.
+- **No lost updates.** The total is added up inside the database and a unique constraint keeps one row per dish. `CartConcurrencyTests` fires twenty requests at once to check it.
+- **Caching only where it is safe.** The restaurant list is cached; carts are not, because an in-memory cache in one instance cannot be cleared by another.
+- **Everything is configurable from the environment.** The database host, port, user and password, and whether the schema is recreated, are environment variables, so the same jar or Docker image runs locally and in the cloud. By default the schema is never touched.
 - **JSON naming.** Requests and responses use snake_case keys and omit `null` fields, set once in `application.yaml`.
 
 ## Known limitations
 
 - Checkout empties the cart; it does not store an order or take payment.
-- The signed-in state is held in React state, so reloading the page shows the login form again.
-- The login helper puts the credentials in the query string, and the sign-up password box is a plain text input; both are acceptable for local use only.
-- A duplicate sign-up and an unknown menu id return generic errors (401 and 500) instead of a clear message.
+- The sign-up password box is a plain text input.
+- CSRF protection is disabled, and there is no HTTPS in the local setup.
+- The schema has no migration tool, so a change to it means recreating the tables.
 - The Docker image contains only the API. To serve the client from it, build the client and put the files on the classpath under `static/`.
 - The AWS deployment steps in the README are an outline and have not been run.
 - Menu pictures are external image links, so they need an internet connection.
