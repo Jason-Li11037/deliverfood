@@ -1,5 +1,6 @@
 package com.deliverfood;
 
+import java.math.BigDecimal;
 import com.deliverfood.entity.*;
 import com.deliverfood.model.RestaurantDto;
 import com.deliverfood.repository.*;
@@ -61,8 +62,8 @@ public class DevRunner implements ApplicationRunner {
         customerRepository.save(customer1);
 
         cartRepository.saveAll(List.of(
-                new CartEntity(null, 1L, 0.0),
-                new CartEntity(null, 2L, 0.0)
+                new CartEntity(null, 1L, BigDecimal.ZERO),
+                new CartEntity(null, 2L, BigDecimal.ZERO)
         ));
 
         List<RestaurantEntity> newRestaurants = List.of(
@@ -72,15 +73,15 @@ public class DevRunner implements ApplicationRunner {
         );
         restaurantRepository.saveAll(newRestaurants);
         List<MenuItemEntity> newMenuItems = List.of(
-                new MenuItemEntity(null, 4L, "entree_aa", "description_aa", 10.0, "https://001.jpg"),
-                new MenuItemEntity(null, 4L, "entree_ab", "description_ab", 20.0, "https://002.jpg"),
-                new MenuItemEntity(null, 4L, "entree_ac", "description_ac", 33.3, "https://003.jpg"),
-                new MenuItemEntity(null, 5L, "entree_ba", "description_ba", 1.0, "https://004.jpg"),
-                new MenuItemEntity(null, 5L, "entree_bb", "description_bb", 2.0, "https://005.jpg"),
-                new MenuItemEntity(null, 5L, "entree_bc", "description_bc", 3.3, "https://006.jpg"),
-                new MenuItemEntity(null, 6L, "entree_ca", "description_ca", 100.0, "https://007.jpg"),
-                new MenuItemEntity(null, 6L, "entree_cb", "description_cb", 200.0, "https://008.jpg"),
-                new MenuItemEntity(null, 6L, "entree_dd", "description_cc", 333.3, "https://009.jpg")
+                new MenuItemEntity(null, 4L, "entree_aa", "description_aa", new BigDecimal("10.0"), "https://001.jpg"),
+                new MenuItemEntity(null, 4L, "entree_ab", "description_ab", new BigDecimal("20.0"), "https://002.jpg"),
+                new MenuItemEntity(null, 4L, "entree_ac", "description_ac", new BigDecimal("33.3"), "https://003.jpg"),
+                new MenuItemEntity(null, 5L, "entree_ba", "description_ba", new BigDecimal("1.0"), "https://004.jpg"),
+                new MenuItemEntity(null, 5L, "entree_bb", "description_bb", new BigDecimal("2.0"), "https://005.jpg"),
+                new MenuItemEntity(null, 5L, "entree_bc", "description_bc", new BigDecimal("3.3"), "https://006.jpg"),
+                new MenuItemEntity(null, 6L, "entree_ca", "description_ca", new BigDecimal("100.0"), "https://007.jpg"),
+                new MenuItemEntity(null, 6L, "entree_cb", "description_cb", new BigDecimal("200.0"), "https://008.jpg"),
+                new MenuItemEntity(null, 6L, "entree_dd", "description_cc", new BigDecimal("333.3"), "https://009.jpg")
         );
         menuItemRepository.saveAll(newMenuItems);
 

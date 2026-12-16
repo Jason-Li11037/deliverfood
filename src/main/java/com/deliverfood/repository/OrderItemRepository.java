@@ -1,5 +1,6 @@
 package com.deliverfood.repository;
 
+import java.math.BigDecimal;
 import com.deliverfood.entity.OrderItemEntity;
 import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
@@ -19,7 +20,7 @@ public interface OrderItemRepository extends ListCrudRepository<OrderItemEntity,
             ON CONFLICT (cart_id, menu_item_id)
             DO UPDATE SET quantity = order_items.quantity + 1, price = EXCLUDED.price
             """)
-    void addOne(Long cartId, Long menuItemId, Double price);
+    void addOne(Long cartId, Long menuItemId, BigDecimal price);
 
     @Modifying
     @Query("DELETE FROM order_items WHERE cart_id = :cartId")

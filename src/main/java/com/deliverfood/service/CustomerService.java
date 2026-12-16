@@ -1,5 +1,6 @@
 package com.deliverfood.service;
 
+import java.math.BigDecimal;
 import com.deliverfood.entity.CartEntity;
 import com.deliverfood.entity.CustomerEntity;
 import com.deliverfood.exception.EmailAlreadyRegisteredException;
@@ -48,7 +49,7 @@ public class CustomerService {
         customerRepository.updateNameByEmail(email, firstName, lastName);
 
         CustomerEntity savedCustomer = customerRepository.findByEmail(email);
-        CartEntity cart = new CartEntity(null, savedCustomer.id(), 0.0);
+        CartEntity cart = new CartEntity(null, savedCustomer.id(), BigDecimal.ZERO);
         cartRepository.save(cart);
     }
 

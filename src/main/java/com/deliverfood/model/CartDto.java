@@ -1,12 +1,13 @@
 package com.deliverfood.model;
 
+import java.math.BigDecimal;
 import com.deliverfood.entity.CartEntity;
 
 import java.util.List;
 
 public record CartDto(
         Long id,
-        Double totalPrice,
+        BigDecimal totalPrice,
         List<OrderItemDto> orderItems
 ) {
     public CartDto(CartEntity entity, List<OrderItemDto> orderItems) {

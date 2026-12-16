@@ -1,5 +1,6 @@
 package com.deliverfood.service;
 
+import java.math.BigDecimal;
 import com.deliverfood.entity.CartEntity;
 import com.deliverfood.entity.MenuItemEntity;
 import com.deliverfood.entity.OrderItemEntity;
@@ -52,7 +53,7 @@ public class CartService {
     @Transactional
     public void clearCart(Long customerId) {
         CartEntity cartEntity = cartRepository.getByCustomerId(customerId);
-        cartRepository.updateTotalPrice(cartEntity.id(), 0.0); // first, to take the row lock
+        cartRepository.updateTotalPrice(cartEntity.id(), BigDecimal.ZERO); // first, to take the row lock
         orderItemRepository.deleteByCartId(cartEntity.id());
     }
 

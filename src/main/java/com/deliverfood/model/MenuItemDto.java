@@ -1,12 +1,13 @@
 package com.deliverfood.model;
 
+import java.math.BigDecimal;
 import com.deliverfood.entity.MenuItemEntity;
 
 public record MenuItemDto(
         Long id,
         String name,
         String description,
-        Double price,
+        BigDecimal price,
         String imageUrl
 ) {
 

@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -59,7 +60,7 @@ class CartConcurrencyTests {
         List<OrderItemEntity> items = orderItemRepository.getAllByCartId(cart.id());
         assertEquals(1, items.size());
         assertEquals(THREADS, items.get(0).quantity());
-        assertEquals(THREADS * items.get(0).price(), cart.totalPrice(), 0.001);
+        assertAmountEquals(items.get(0).price().multiply(BigDecimal.valueOf(THREADS)), cart.totalPrice());
     }
 
     @RepeatedTest(5)
@@ -73,10 +74,15 @@ class CartConcurrencyTests {
         });
 
         CartEntity cart = cartRepository.getByCustomerId(customerId);
-        double expected = orderItemRepository.getAllByCartId(cart.id()).stream()
-                .mapToDouble(item -> item.price() * item.quantity())
-                .sum();
-        assertEquals(expected, cart.totalPrice(), 0.001);
+        BigDecimal expected = orderItemRepository.getAllByCartId(cart.id()).stream()
+                .map(item -> item.price().multiply(BigDecimal.valueOf(item.quantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertAmountEquals(expected, cart.totalPrice());
+    }
+
+    // compareTo ignores the scale, so 0 and 0.00 are the same amount
+    private void assertAmountEquals(BigDecimal expected, BigDecimal actual) {
+        assertEquals(0, expected.compareTo(actual), () -> "expected " + expected + " but was " + actual);
     }
 
     private interface Action {

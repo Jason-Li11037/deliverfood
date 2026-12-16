@@ -17,6 +17,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -46,8 +47,8 @@ public class CartServiceTests {
         long customerId = 1L;
         long menuItemId = 2L;
         long cartId = 3L;
-        CartEntity cartEntity = new CartEntity(cartId, customerId, 0.0);
-        MenuItemEntity menuItem = new MenuItemEntity(menuItemId, 1L, "Name", "", 10.0, "");
+        CartEntity cartEntity = new CartEntity(cartId, customerId, new BigDecimal("0.0"));
+        MenuItemEntity menuItem = new MenuItemEntity(menuItemId, 1L, "Name", "", new BigDecimal("10.0"), "");
 
         // Mock repository method calls
         Mockito.when(cartRepository.getByCustomerId(customerId)).thenReturn(cartEntity);
@@ -58,8 +59,8 @@ public class CartServiceTests {
 
         // Verify the repository method calls, in order
         InOrder inOrder = Mockito.inOrder(cartRepository, orderItemRepository);
-        inOrder.verify(cartRepository).addToTotalPrice(cartId, 10.0);
-        inOrder.verify(orderItemRepository).addOne(cartId, menuItemId, 10.0);
+        inOrder.verify(cartRepository).addToTotalPrice(cartId, new BigDecimal("10.0"));
+        inOrder.verify(orderItemRepository).addOne(cartId, menuItemId, new BigDecimal("10.0"));
     }
 
     @Test
@@ -67,14 +68,14 @@ public class CartServiceTests {
         // Mock data
         long customerId = 1L;
         long cartId = 3L;
-        CartEntity cartEntity = new CartEntity(cartId, customerId, 21.0);
+        CartEntity cartEntity = new CartEntity(cartId, customerId, new BigDecimal("21.0"));
         List<OrderItemEntity> orderItems = List.of(
-                new OrderItemEntity(1L, 1L, cartId, 10.0, 1),
-                new OrderItemEntity(2L, 2L, cartId, 10.0, 2)
+                new OrderItemEntity(1L, 1L, cartId, new BigDecimal("10.0"), 1),
+                new OrderItemEntity(2L, 2L, cartId, new BigDecimal("10.0"), 2)
         );
         List<MenuItemEntity> menuItems = List.of(
-                new MenuItemEntity(1L, 1L, "Name1", "", 1.0, ""),
-                new MenuItemEntity(2L, 1L, "Name2", "", 10.0, "")
+                new MenuItemEntity(1L, 1L, "Name1", "", new BigDecimal("1.0"), ""),
+                new MenuItemEntity(2L, 1L, "Name2", "", new BigDecimal("10.0"), "")
         );
 
         // Mock repository method calls
@@ -97,7 +98,7 @@ public class CartServiceTests {
         // Mock data
         long customerId = 1L;
         long cartId = 2L;
-        CartEntity cartEntity = new CartEntity(cartId, customerId, 21.0);
+        CartEntity cartEntity = new CartEntity(cartId, customerId, new BigDecimal("21.0"));
 
         // Mock repository method calls
         Mockito.when(cartRepository.getByCustomerId(customerId)).thenReturn(cartEntity);
@@ -107,7 +108,7 @@ public class CartServiceTests {
 
         // Verify the repository method calls, in order
         InOrder inOrder = Mockito.inOrder(cartRepository, orderItemRepository);
-        inOrder.verify(cartRepository).updateTotalPrice(cartId, 0.0);
+        inOrder.verify(cartRepository).updateTotalPrice(cartId, BigDecimal.ZERO);
         inOrder.verify(orderItemRepository).deleteByCartId(cartId);
     }
 }
