@@ -14,6 +14,27 @@ export const login = (credentials) => {
   }); // returns a promise
 };
 
+// resolves to true when the session cookie still belongs to a signed-in user
+export const isSignedIn = () => {
+  return fetch("/me").then((response) => {
+    if (response.status === 401) {
+      return false;
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw Error("Fail to check the sign-in state");
+    }
+    return true;
+  });
+};
+
+export const logout = () => {
+  return fetch("/logout", { method: "POST" }).then((response) => {
+    if (response.status < 200 || response.status >= 300) {
+      throw Error("Fail to log out");
+    }
+  });
+};
+
 export const signup = (data) => {
   const signupUrl = "/signup";
 

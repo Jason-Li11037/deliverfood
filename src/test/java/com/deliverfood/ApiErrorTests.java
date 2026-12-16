@@ -14,6 +14,8 @@ import java.net.http.HttpResponse;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // talks to the running server over real HTTP, so the security filters and the /error dispatch behave as in production
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -50,6 +52,27 @@ class ApiErrorTests {
         signUpAndLogIn();
 
         assertEquals(400, postJson("/cart", "{}"));
+    }
+
+    @Test
+    void me_whenNotSignedIn_shouldReturn401() throws Exception {
+        assertEquals(401, get("/me").statusCode());
+    }
+
+    @Test
+    void me_whenSignedIn_shouldReturnTheUserWithoutThePassword() throws Exception {
+        signUpAndLogIn();
+
+        HttpResponse<String> response = get("/me");
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"first_name\":\"Test\""));
+        assertFalse(response.body().contains("password"));
+    }
+
+    private HttpResponse<String> get(String path) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private void signUpAndLogIn() throws IOException, InterruptedException {

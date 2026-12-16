@@ -1,15 +1,43 @@
-import { Layout, Typography } from "antd";
-import { useState } from "react";
+import { Button, Layout, message, Spin, Typography } from "antd";
+import { useEffect, useState } from "react";
 import FoodList from "./components/FoodList";
 import LoginForm from "./components/LoginForm";
 import MyCart from "./components/MyCart";
 import SignupForm from "./components/SignupForm";
+import { isSignedIn, logout } from "./utils";
 
 const { Header, Content } = Layout;
 const { Title } = Typography;
 
 function App() {
-  const [authed, setAuthed] = useState(false);
+  const [authed, setAuthed] = useState(); // undefined until the server has been asked
+
+  // the server's session is the source of truth, so a page reload keeps the user signed in
+  useEffect(() => {
+    isSignedIn()
+      .then(setAuthed)
+      .catch((err) => {
+        message.error(err.message);
+        setAuthed(false);
+      });
+  }, []);
+
+  const onLogout = () => {
+    logout()
+      .then(() => setAuthed(false))
+      .catch((err) => message.error(err.message));
+  };
+
+  const renderContent = () => {
+    if (authed === undefined) {
+      return <Spin />;
+    }
+    return authed ? (
+      <FoodList />
+    ) : (
+      <LoginForm onSuccess={() => setAuthed(true)} />
+    );
+  };
 
   return (
     <Layout style={{ height: "100vh" }}>
@@ -24,7 +52,17 @@ function App() {
           >
             Deliver Food
           </Title>
-          <div>{authed ? <MyCart /> : <SignupForm />}</div>
+          <div>
+            {authed === true && (
+              <>
+                <MyCart />
+                <Button shape="round" style={{ marginLeft: 8 }} onClick={onLogout}>
+                  Log out
+                </Button>
+              </>
+            )}
+            {authed === false && <SignupForm />}
+          </div>
         </div>
       </Header>
       <Content
@@ -34,11 +72,7 @@ function App() {
           overflowY: "auto",
         }}
       >
-        {authed ? (
-          <FoodList />
-        ) : (
-          <LoginForm onSuccess={() => setAuthed(true)} />
-        )}
+        {renderContent()}
       </Content>
     </Layout>
   );
