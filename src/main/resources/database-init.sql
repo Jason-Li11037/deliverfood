@@ -55,6 +55,7 @@ CREATE TABLE order_items
     cart_id      INTEGER            NOT NULL,
     price        NUMERIC            NOT NULL,
     quantity     INTEGER            NOT NULL,
+    CONSTRAINT uq_cart_menu_item UNIQUE (cart_id, menu_item_id),
     CONSTRAINT fk_cart FOREIGN KEY (cart_id) REFERENCES carts (id) ON DELETE CASCADE,
     CONSTRAINT fk_menu_item FOREIGN KEY (menu_item_id) REFERENCES menu_items (id) ON DELETE CASCADE
 );

@@ -12,4 +12,10 @@ public interface CartRepository extends ListCrudRepository<CartEntity, Long> {
     @Modifying
     @Query("UPDATE carts SET total_price = :totalPrice WHERE id = :cartId")
     void updateTotalPrice(Long cartId, Double totalPrice);
+
+    // the addition happens inside the database, so concurrent adds cannot overwrite each other;
+    // the statement also locks the cart row until the transaction ends
+    @Modifying
+    @Query("UPDATE carts SET total_price = total_price + :amount WHERE id = :cartId")
+    void addToTotalPrice(Long cartId, Double amount);
 }

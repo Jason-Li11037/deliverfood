@@ -36,21 +36,10 @@ public class CartService {
         CartEntity cart = cartRepository.getByCustomerId(customerId);
         MenuItemEntity menuItem = menuItemRepository.findById(menuItemId)
                 .orElseThrow(() -> new MenuItemNotFoundException(menuItemId));
-        OrderItemEntity orderItem = orderItemRepository.findByCartIdAndMenuItemId(cart.id(), menuItem.id());
-
-        Long orderItemId;
-        int quantity;
-
-        if (orderItem == null) {
-            orderItemId = null;
-            quantity = 1;
-        } else {
-            orderItemId = orderItem.id();
-            quantity = orderItem.quantity() + 1;
-        }
-        OrderItemEntity newOrderItem = new OrderItemEntity(orderItemId, menuItemId, cart.id(), menuItem.price(), quantity);
-        orderItemRepository.save(newOrderItem);
-        cartRepository.updateTotalPrice(cart.id(), cart.totalPrice() + menuItem.price());
+        // Every method that changes a cart updates the carts row first. That takes the row lock,
+        // so two changes to the same cart run one after the other.
+        cartRepository.addToTotalPrice(cart.id(), menuItem.price());
+        orderItemRepository.addOne(cart.id(), menuItem.id(), menuItem.price());
     }
 
     public CartDto getCart(Long customerId) {
@@ -63,8 +52,8 @@ public class CartService {
     @Transactional
     public void clearCart(Long customerId) {
         CartEntity cartEntity = cartRepository.getByCustomerId(customerId);
+        cartRepository.updateTotalPrice(cartEntity.id(), 0.0); // first, to take the row lock
         orderItemRepository.deleteByCartId(cartEntity.id());
-        cartRepository.updateTotalPrice(cartEntity.id(), 0.0);
     }
 
     private List<OrderItemDto> getOrderItemDtos(List<OrderItemEntity> orderItems) {
