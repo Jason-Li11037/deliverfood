@@ -88,6 +88,59 @@ class ApiErrorTests {
         assertEquals(409, postJson("/signup", signUpBody(email.toUpperCase())));
     }
 
+    @Test
+    void login_afterFiveWrongPasswords_shouldBeBlockedEvenWithTheRightPassword() throws Exception {
+        String email = newEmail();
+        postJson("/signup", signUpBody(email));
+
+        for (int i = 0; i < 5; i++) {
+            assertEquals(401, logIn(email, "wrong"));
+        }
+
+        assertEquals(429, logIn(email, "pass1234"));
+        assertEquals(401, get("/me").statusCode());
+    }
+
+    @Test
+    void login_whenUnknownEmailFailsRepeatedly_shouldBeBlockedTheSameWay() throws Exception {
+        String email = newEmail();
+
+        for (int i = 0; i < 5; i++) {
+            assertEquals(401, logIn(email, "wrong"));
+        }
+
+        assertEquals(429, logIn(email, "wrong"));
+    }
+
+    @Test
+    void login_afterASuccessfulLogin_shouldForgetEarlierFailures() throws Exception {
+        String email = newEmail();
+        postJson("/signup", signUpBody(email));
+
+        for (int round = 0; round < 3; round++) {
+            for (int i = 0; i < 4; i++) {
+                assertEquals(401, logIn(email, "wrong"));
+            }
+            assertEquals(200, logIn(email, "pass1234"));
+        }
+    }
+
+    @Test
+    void login_whenAnotherAccountIsBlocked_shouldNotAffectThisOne() throws Exception {
+        String blocked = newEmail();
+        String other = newEmail();
+        postJson("/signup", signUpBody(other));
+        for (int i = 0; i < 6; i++) {
+            logIn(blocked, "wrong");
+        }
+
+        assertEquals(200, logIn(other, "pass1234"));
+    }
+
+    private int logIn(String email, String password) throws IOException, InterruptedException {
+        return post("/login", "application/x-www-form-urlencoded", "username=" + email + "&password=" + password);
+    }
+
     private HttpResponse<String> get(String path) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build();
         return client.send(request, HttpResponse.BodyHandlers.ofString());

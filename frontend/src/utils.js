@@ -26,6 +26,9 @@ export const login = (credentials) => {
       password: credentials.password,
     }),
   }).then((response) => {
+    if (response.status === 429) {
+      throw Error("Too many failed attempts, please try again later");
+    }
     if (response.status < 200 || response.status >= 300) {
       throw Error("Fail to log in");
     }
