@@ -7,6 +7,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.io.IOException;
 import java.net.CookieManager;
+import java.net.HttpCookie;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -137,6 +138,43 @@ class ApiErrorTests {
         assertEquals(200, logIn(other, "pass1234"));
     }
 
+    @Test
+    void post_withoutCsrfToken_shouldReturn403() throws Exception {
+        signUpAndLogIn();
+
+        assertEquals(403, post("/cart", "application/json", "{\"menu_id\": 1}", null));
+        assertEquals(403, post("/cart", "application/json", "{\"menu_id\": 1}", "not-the-token"));
+        assertEquals(200, postJson("/cart", "{\"menu_id\": 1}"));
+    }
+
+    @Test
+    void signUpAndLogin_withoutCsrfToken_shouldReturn403() throws Exception {
+        String email = newEmail();
+
+        assertEquals(403, post("/signup", "application/json", signUpBody(email), null));
+        assertEquals(201, postJson("/signup", signUpBody(email)));
+        assertEquals(403, post("/login", "application/x-www-form-urlencoded",
+                "username=" + email + "&password=pass1234", null));
+    }
+
+    @Test
+    void logout_withoutCsrfToken_shouldReturn403() throws Exception {
+        signUpAndLogIn();
+
+        assertEquals(403, post("/logout", "application/json", "", null));
+        assertEquals(200, get("/me").statusCode());
+    }
+
+    @Test
+    void login_shouldHandOutANewCsrfTokenSoTheNextPostWorksImmediately() throws Exception {
+        signUpAndLogIn();
+
+        // no request in between that could set the cookie: the token must come with the login response itself
+        String token = tokenFromCookie().orElseThrow(() -> new AssertionError("no XSRF-TOKEN cookie after login"));
+
+        assertEquals(200, post("/cart", "application/json", "{\"menu_id\": 1}", token));
+    }
+
     private int logIn(String email, String password) throws IOException, InterruptedException {
         return post("/login", "application/x-www-form-urlencoded", "username=" + email + "&password=" + password);
     }
@@ -166,10 +204,31 @@ class ApiErrorTests {
     }
 
     private int post(String path, String contentType, String body) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+        return post(path, contentType, body, csrfToken());
+    }
+
+    private int post(String path, String contentType, String body, String csrfToken)
+            throws IOException, InterruptedException {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Content-Type", contentType)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build();
-        return client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (csrfToken != null) {
+            request.header("X-XSRF-TOKEN", csrfToken);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    // the server hands out the token as a cookie on any request, and the client sends it back as a header
+    private String csrfToken() throws IOException, InterruptedException {
+        get("/me");
+        return tokenFromCookie().orElseThrow(() -> new AssertionError("the server did not set an XSRF-TOKEN cookie"));
+    }
+
+    private java.util.Optional<String> tokenFromCookie() {
+        CookieManager cookies = (CookieManager) client.cookieHandler().orElseThrow();
+        return cookies.getCookieStore().getCookies().stream()
+                .filter(cookie -> cookie.getName().equals("XSRF-TOKEN"))
+                .map(HttpCookie::getValue)
+                .findFirst();
     }
 }

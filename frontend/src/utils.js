@@ -16,11 +16,21 @@ const failIfNotOk = (response, message) => {
   }
 };
 
+// the server sets this cookie on every response; echoing it in a header proves the request
+// comes from our own page, since another site cannot read our cookies
+const csrfHeaders = () => {
+  const cookie = document.cookie
+    .split("; ")
+    .find((entry) => entry.startsWith("XSRF-TOKEN="));
+  return cookie ? { "X-XSRF-TOKEN": decodeURIComponent(cookie.split("=")[1]) } : {};
+};
+
 export const login = (credentials) => {
   // Spring Security's form login reads the parameters from the request body,
   // so the password never appears in the URL or in access logs
   return fetch("/login", {
     method: "POST",
+    headers: csrfHeaders(),
     body: new URLSearchParams({
       username: credentials.username,
       password: credentials.password,
@@ -49,7 +59,7 @@ export const isSignedIn = () => {
 };
 
 export const logout = () => {
-  return fetch("/logout", { method: "POST" }).then((response) => {
+  return fetch("/logout", { method: "POST", headers: csrfHeaders() }).then((response) => {
     if (response.status < 200 || response.status >= 300) {
       throw Error("Fail to log out");
     }
@@ -63,6 +73,7 @@ export const signup = (data) => {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...csrfHeaders(),
     },
     body: JSON.stringify(data), // convert a JavaScript object (data) into a JSON string representation.
   }).then((response) => {
@@ -119,6 +130,7 @@ export const checkout = () => {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...csrfHeaders(),
     },
   }).then((response) => {
     failIfNotOk(response, "Fail to checkout");
@@ -134,6 +146,7 @@ export const addItemToCart = (itemId) => {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...csrfHeaders(),
     },
     body: JSON.stringify(payload),
   }).then((response) => {
