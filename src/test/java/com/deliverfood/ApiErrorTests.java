@@ -70,6 +70,24 @@ class ApiErrorTests {
         assertFalse(response.body().contains("password"));
     }
 
+    @Test
+    void login_whenEmailTypedWithDifferentCase_shouldStillSignIn() throws Exception {
+        String email = UUID.randomUUID() + "@example.com";
+        assertEquals(201, postJson("/signup", signUpBody("Mixed." + email.toUpperCase())));
+
+        assertEquals(200, post("/login", "application/x-www-form-urlencoded",
+                "username=MIXED." + email.toUpperCase() + "&password=pass1234"));
+        assertTrue(get("/me").body().contains("\"email\":\"mixed." + email + "\""));
+    }
+
+    @Test
+    void signUp_whenEmailDiffersOnlyByCase_shouldReturn409() throws Exception {
+        String email = UUID.randomUUID() + "@example.com";
+        assertEquals(201, postJson("/signup", signUpBody(email)));
+
+        assertEquals(409, postJson("/signup", signUpBody(email.toUpperCase())));
+    }
+
     private HttpResponse<String> get(String path) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build();
         return client.send(request, HttpResponse.BodyHandlers.ofString());
