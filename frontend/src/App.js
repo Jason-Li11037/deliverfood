@@ -4,7 +4,7 @@ import FoodList from "./components/FoodList";
 import LoginForm from "./components/LoginForm";
 import MyCart from "./components/MyCart";
 import SignupForm from "./components/SignupForm";
-import { isSignedIn, logout } from "./utils";
+import { isSignedIn, logout, setUnauthorizedHandler } from "./utils";
 
 const { Header, Content } = Layout;
 const { Title } = Typography;
@@ -20,6 +20,11 @@ function App() {
         message.error(err.message);
         setAuthed(false);
       });
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => setAuthed(false));
+    return () => setUnauthorizedHandler(() => {});
   }, []);
 
   const onLogout = () => {

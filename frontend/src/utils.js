@@ -1,3 +1,21 @@
+let onUnauthorized = () => {};
+
+// App registers a callback here, so any protected request that comes back 401
+// (for example after the server session expired) sends the user back to the login form
+export const setUnauthorizedHandler = (handler) => {
+  onUnauthorized = handler;
+};
+
+const failIfNotOk = (response, message) => {
+  if (response.status === 401) {
+    onUnauthorized();
+    throw Error("Your session has expired, please log in again");
+  }
+  if (response.status < 200 || response.status >= 300) {
+    throw Error(message);
+  }
+};
+
 export const login = (credentials) => {
   // Spring Security's form login reads the parameters from the request body,
   // so the password never appears in the URL or in access logs
@@ -87,9 +105,7 @@ export const getRestaurants = () => {
 
 export const getCart = () => {
   return fetch("/cart").then((response) => {
-    if (response.status < 200 || response.status >= 300) {
-      throw Error("Fail to get shopping cart data");
-    }
+    failIfNotOk(response, "Fail to get shopping cart data");
 
     return response.json();
   });
@@ -102,9 +118,7 @@ export const checkout = () => {
       "Content-Type": "application/json",
     },
   }).then((response) => {
-    if (response.status < 200 || response.status >= 300) {
-      throw Error("Fail to checkout");
-    }
+    failIfNotOk(response, "Fail to checkout");
   });
 };
 
@@ -120,8 +134,6 @@ export const addItemToCart = (itemId) => {
     },
     body: JSON.stringify(payload),
   }).then((response) => {
-    if (response.status < 200 || response.status >= 300) {
-      throw Error("Fail to add menu item to shopping cart");
-    }
+    failIfNotOk(response, "Fail to add menu item to shopping cart");
   });
 };
