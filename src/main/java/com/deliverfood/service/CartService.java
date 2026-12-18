@@ -15,6 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class CartService {
@@ -57,12 +60,14 @@ public class CartService {
         orderItemRepository.deleteByCartId(cartEntity.id());
     }
 
+    // one query for every dish in the cart instead of one per order item
     private List<OrderItemDto> getOrderItemDtos(List<OrderItemEntity> orderItems) {
+        List<Long> menuItemIds = orderItems.stream().map(OrderItemEntity::menuItemId).toList();
+        Map<Long, MenuItemEntity> menuItems = menuItemRepository.findAllById(menuItemIds).stream()
+                .collect(Collectors.toMap(MenuItemEntity::id, Function.identity()));
         List<OrderItemDto> orderItemDtos = new ArrayList<>();
         for (OrderItemEntity orderItem : orderItems) {
-            MenuItemEntity menuItem = menuItemRepository.findById(orderItem.menuItemId()).get();
-            OrderItemDto orderItemDto = new OrderItemDto(orderItem, menuItem);
-            orderItemDtos.add(orderItemDto);
+            orderItemDtos.add(new OrderItemDto(orderItem, menuItems.get(orderItem.menuItemId())));
         }
         return orderItemDtos;
     }
