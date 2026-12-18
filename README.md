@@ -7,7 +7,7 @@ A Spring Boot REST API secured with Spring Security and backed by PostgreSQL, wi
 
 ## Highlights
 
-- **Session-based auth with Spring Security**: form login, `JdbcUserDetailsManager`, bcrypt-hashed passwords and route-level authorization.
+- **Session-based auth with Spring Security**: form login, `JdbcUserDetailsManager`, bcrypt-hashed passwords, route-level authorization, a CSRF token on every state-changing request and a limit on failed logins.
 - **Layered backend**: controllers, services and Spring Data JDBC repositories, with DTOs kept apart from entities.
 - **Safe under concurrency**: cart totals are added up inside the database and a unique constraint keeps one row per dish, so simultaneous adds and checkouts cannot corrupt a cart. A test runs them in parallel against a real PostgreSQL.
 - **Containerized and configured from the environment**: Dockerfile for linux/amd64, PostgreSQL through Docker Compose, and a deployment outline for AWS App Runner with RDS.
@@ -38,6 +38,7 @@ src/main/java/com/deliverfood/
 ├── repository/                   # Spring Data JDBC repositories
 ├── model/                        # DTOs and request bodies
 ├── exception/                    # domain errors, mapped to HTTP statuses by the error handler
+├── security/                     # failed-login limit and the CSRF cookie filter
 └── service/                      # business logic (restaurants and menus, cart)
 src/main/resources/
 ├── application.yaml              # application configuration
@@ -89,7 +90,7 @@ If port 5432 is already in use on your machine, change the host side of the port
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
 | POST | `/signup` | public | register; body `{"email", "password", "first_name", "last_name"}`; returns 201, 400 without an email or password, or 409 if the email is taken |
-| POST | `/login` | public | form login with `username` (the email) and `password`; returns 200, or 401 on bad credentials |
+| POST | `/login` | public | form login with `username` (the email, in any letter case) and `password`; returns 200, 401 on bad credentials, or 429 after five failed attempts for that email |
 | POST | `/logout` | public | end the session; returns 200 |
 | GET | `/me` | signed in | the signed-in user's email and name |
 | GET | `/restaurants/menu` | public | all restaurants, each with its menu items |
@@ -99,24 +100,36 @@ If port 5432 is already in use on your machine, change the host side of the port
 | POST | `/cart/checkout` | signed in | check out, which empties the cart |
 | GET | `/hello?name=Guest` | signed in | returns a `Person` as JSON; `name` is optional and defaults to `Guest` |
 
-Anything that is not listed as public returns 401 until you sign in.
+Anything that is not listed as public returns 401 until you sign in. Every `POST` also needs the CSRF token (see below), or it returns 403.
 
 ```bash
-# register, sign in (the session cookie is kept in cookies.txt) and call a protected endpoint
-curl -X POST http://localhost:8080/signup -H "Content-Type: application/json" \
+# register, sign in and call a protected endpoint; cookies (session and CSRF token) are kept in cookies.txt
+token() { awk '/XSRF-TOKEN/ {print $7}' cookies.txt; }   # the current CSRF token
+curl -c cookies.txt http://localhost:8080/me                # any request makes the server set the token cookie
+curl -b cookies.txt -c cookies.txt -X POST http://localhost:8080/signup -H "X-XSRF-TOKEN: $(token)" \
+  -H "Content-Type: application/json" \
   -d '{"email": "jane@example.com", "password": "pass1234", "first_name": "Jane", "last_name": "Doe"}'
-curl -c cookies.txt -X POST http://localhost:8080/login -d "username=jane@example.com&password=pass1234"
+curl -b cookies.txt -c cookies.txt -X POST http://localhost:8080/login -H "X-XSRF-TOKEN: $(token)" \
+  -d "username=jane@example.com&password=pass1234"
 curl -b cookies.txt http://localhost:8080/cart
 ```
 
+### CSRF protection
+
+The server sends an `XSRF-TOKEN` cookie that the page's JavaScript can read, and every `POST` must repeat its value in an `X-XSRF-TOKEN` header. Another website can make the browser send our cookies but cannot read them, so it cannot add the header. The cookie changes after a login, so read it again for the next request, as the `token` function above does. The React client does this in `src/utils.js`.
+
+### Failed logins
+
+After five failed logins for the same email, further attempts return 429 without looking at the password, until 15 minutes pass with no new failed attempt (`app.login.max-failures` and `app.login.block-minutes`). An unknown email is limited the same way, so the response does not reveal whether an account exists. A successful login resets the count. The counts are kept in memory in each instance, and a single email can be blocked by someone else's wrong guesses; with several instances a shared store such as Redis would be needed.
+
 JSON keys, in both responses and request bodies, are snake_case, and `null` fields are omitted (see `application.yaml`).
 
-Authentication uses Spring Security with form login and a server-side session. Users and their authorities are stored in the `customers` and `authorities` tables through `JdbcUserDetailsManager`, and passwords are hashed with the delegating password encoder (bcrypt by default). Sign-up lower-cases the email and creates an empty cart for the new user.
+Authentication uses Spring Security with form login and a server-side session. Users and their authorities are stored in the `customers` and `authorities` tables through `JdbcUserDetailsManager`, and passwords are hashed with the delegating password encoder (bcrypt by default). Sign-up lower-cases the email, and so does the login lookup, so the email can be typed in any letter case. Sign-up also creates an empty cart for the new user.
 
 Known limitations for now:
 - The sample customers created by `DevRunner` store a plain password without an encoder prefix, so they cannot sign in. Register a new user instead.
 - Credentials are sent in the request body over plain HTTP, so use HTTPS in any real deployment.
-- CSRF protection is disabled.
+- The CSRF cookie has no `SameSite` or `Secure` attribute; set them when serving over HTTPS.
 
 ## Frontend
 
@@ -131,8 +144,8 @@ npm start      # http://localhost:3000
 
 | File | Purpose |
 | --- | --- |
-| `src/utils.js` | `fetch` helpers for every backend endpoint (login, logout, sign-in state, sign-up, menus, cart, checkout) |
-| `src/App.js` | page layout and the signed-in state, asked from `GET /me` on load: signed out shows the login form and a Register button, signed in shows the restaurant list, a Cart button and a Log out button |
+| `src/utils.js` | `fetch` helpers for every backend endpoint, the CSRF header on every `POST`, and a global handler for 401 responses |
+| `src/App.js` | page layout and the signed-in state, asked from `GET /me` on load: signed out shows the login form and a Register button, signed in shows the restaurant list, a Cart button and a Log out button; a 401 from any protected request switches back to the login form |
 | `src/components/LoginForm.js` | login form |
 | `src/components/SignupForm.js` | sign-up form in a modal (email, password, first and last name) |
 | `src/components/FoodList.js` | restaurant dropdown and the menu as a card grid, with an add-to-cart button on each card |
@@ -215,9 +228,9 @@ The tests need the database running, and most of them recreate its tables, so do
 
 | Test | What it covers |
 | --- | --- |
-| `CartServiceTests` | cart logic with mocked repositories, including that the cart row is locked first |
+| `CartServiceTests` | cart logic with mocked repositories: locking order and one query for all dishes |
 | `CartConcurrencyTests` | parallel adds, and adds racing with checkout, against PostgreSQL |
-| `ApiErrorTests` | error statuses and `/me` over real HTTP, through the security filters |
+| `ApiErrorTests` | error statuses, `/me`, email case, login limits and CSRF over real HTTP, through the security filters |
 | `DeliverfoodApplicationTests` | the application starts and `DevRunner` completes |
 
 ## Progress
@@ -237,6 +250,7 @@ The tests need the database running, and most of them recreate its tables, so do
 - [x] React client: sign-up, restaurant list and the cart
 - [x] Production build of the client served by the back end, and the demo guide
 - [x] Hardening: credentials in the request body, safe schema defaults, clear error statuses, atomic cart updates, `BigDecimal` money, sign-in state kept across reloads
+- [x] Hardening, part two: back to the login form on 401, one query for a cart's dishes, case-insensitive email login, failed-login limit, CSRF protection
 
 The version before the hardening step is tagged `course-version`.
 

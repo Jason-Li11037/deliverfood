@@ -24,7 +24,7 @@ flowchart LR
 | Controllers | map URLs to calls, read the request body, return DTOs | `controller/` |
 | Services | business logic and transactions; the cart is bound to the signed-in customer | `service/` |
 | Repositories | Spring Data JDBC interfaces with a few custom `@Query` methods | `repository/` |
-| Security | form login, 401 for anonymous access to protected paths, bcrypt password hashes, users in the database | `AppConfig.java` |
+| Security | form login, 401 for anonymous access to protected paths, bcrypt password hashes, CSRF token on every `POST`, failed-login limit, users in the database | `AppConfig.java`, `security/` |
 | Cache | the restaurant list, 60 seconds; carts are always read from the database | `RestaurantService` |
 
 ### Data model
@@ -72,24 +72,33 @@ SPRING_PROFILES_ACTIVE=dev ./gradlew bootRun --args="--spring.web.resources.stat
 4. **Add dishes.** Click the `+` button on a card. Each button has its own loading state and shows a message when the item is added.
 5. **Review the cart.** Click *Cart*. The drawer lists the items and the total price at the bottom.
 6. **Check out.** Click *Checkout*. The drawer closes with a confirmation, and opening the cart again shows it empty.
-7. **Reload and log out.** Reloading the page keeps you signed in. *Log out* returns to the login form.
+7. **Reload and log out.** Reloading the page keeps you signed in. *Log out* returns to the login form. If the session expires while the page is open, the next request returns you to the login form with a message.
 
 ## The same flow with curl
 
 This is what the client does underneath, and it is a quick way to check the API without a browser. The session cookie is kept in `cookies.txt`.
 
 ```bash
-curl -X POST localhost:8080/signup -H "Content-Type: application/json" \
+token() { awk '/XSRF-TOKEN/ {print $7}' cookies.txt; }    # the current CSRF token
+curl -c cookies.txt localhost:8080/me                         # sets the XSRF-TOKEN cookie (and returns 401)
+
+curl -b cookies.txt -c cookies.txt -X POST localhost:8080/signup -H "X-XSRF-TOKEN: $(token)" \
+  -H "Content-Type: application/json" \
   -d '{"email": "demo@example.com", "password": "demo-pass", "first_name": "Demo", "last_name": "User"}'
-curl -c cookies.txt -X POST localhost:8080/login -d "username=demo@example.com&password=demo-pass"
+curl -b cookies.txt -c cookies.txt -X POST localhost:8080/login -H "X-XSRF-TOKEN: $(token)" \
+  -d "username=demo@example.com&password=demo-pass"        # the token changes here
 
 curl localhost:8080/restaurants/menu                         # public
-curl -b cookies.txt -X POST localhost:8080/cart \
+curl -b cookies.txt -c cookies.txt -X POST localhost:8080/cart -H "X-XSRF-TOKEN: $(token)" \
   -H "Content-Type: application/json" -d '{"menu_id": 1}'    # add a dish
 curl -b cookies.txt localhost:8080/cart                      # items and total_price
-curl -b cookies.txt -X POST localhost:8080/cart/checkout     # empties the cart
+curl -b cookies.txt -c cookies.txt -X POST localhost:8080/cart/checkout \
+  -H "X-XSRF-TOKEN: $(token)"                                # empties the cart
+curl -b cookies.txt -X POST localhost:8080/cart/checkout     # 403 without the token header
 curl localhost:8080/cart                                     # 401 without the cookie
 ```
+
+Every `POST` needs the `X-XSRF-TOKEN` header: this is the CSRF protection, and the React client adds it for you.
 
 ## Things worth pointing out
 
@@ -104,7 +113,7 @@ curl localhost:8080/cart                                     # 401 without the c
 
 - Checkout empties the cart; it does not store an order or take payment.
 - The sign-up password box is a plain text input.
-- CSRF protection is disabled, and there is no HTTPS in the local setup.
+- Failed-login counts and sessions are kept in memory, so with several instances they would need a shared store.
 - The schema has no migration tool, so a change to it means recreating the tables.
 - The Docker image contains only the API. To serve the client from it, build the client and put the files on the classpath under `static/`.
 - The AWS deployment steps in the README are an outline and have not been run.
