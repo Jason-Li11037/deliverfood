@@ -11,7 +11,8 @@ spring:
     driver-class-name: org.postgresql.Driver
   sql:
     init:
-      mode: ${INIT_DB:always}
+      # never touch the schema unless asked to: database-init.sql drops every table
+      mode: ${INIT_DB:never}
       schema-locations: "classpath:database-init.sql"
   cache:
     caffeine:
@@ -20,6 +21,5 @@ spring:
 
 logging:
   level:
-    org.apache.coyote.http11.Http11InputBuffer: TRACE # Incoming HTTP requests
     org.springframework.jdbc.datasource.init: DEBUG
     org.springframework.jdbc.core: DEBUG # SQL

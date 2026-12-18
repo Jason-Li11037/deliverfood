@@ -12,10 +12,12 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -40,51 +42,25 @@ public class CartServiceTests {
     }
 
     @Test
-    void addMenuItemToCart_whenOrderNotExist_shouldCreateOneOrderItem() {
+    void addMenuItemToCart_shouldLockTheCartBeforeChangingItsItems() {
         // Mock data
         long customerId = 1L;
         long menuItemId = 2L;
         long cartId = 3L;
-        CartEntity cartEntity = new CartEntity(cartId, customerId, 0.0);
-        MenuItemEntity menuItem = new MenuItemEntity(menuItemId, 1L, "Name", "", 10.0, "");
+        CartEntity cartEntity = new CartEntity(cartId, customerId, new BigDecimal("0.0"));
+        MenuItemEntity menuItem = new MenuItemEntity(menuItemId, 1L, "Name", "", new BigDecimal("10.0"), "");
 
         // Mock repository method calls
         Mockito.when(cartRepository.getByCustomerId(customerId)).thenReturn(cartEntity);
         Mockito.when(menuItemRepository.findById(menuItemId)).thenReturn(Optional.of(menuItem));
-        Mockito.when(orderItemRepository.findByCartIdAndMenuItemId(cartId, menuItemId)).thenReturn(null);
 
         // Perform the method under test
         cartService.addMenuItemToCart(customerId, menuItemId);
 
-        // Verify the repository method calls
-        OrderItemEntity newOrderItem = new OrderItemEntity(null, menuItemId, cartId, 10.0, 1);
-        Mockito.verify(orderItemRepository).save(newOrderItem);
-        Mockito.verify(cartRepository).updateTotalPrice(cartId, 10.0);
-    }
-
-    @Test
-    void addMenuItemToCart_whenOrderAlreadyExist_shouldUpdateOrderItem() {
-        // Mock data
-        long customerId = 1L;
-        long menuItemId = 2L;
-        long cartId = 3L;
-        long orderItemId = 4L;
-        CartEntity cartEntity = new CartEntity(cartId, customerId, 10.0);
-        MenuItemEntity menuItem = new MenuItemEntity(menuItemId, 1L, "Name", "", 10.0, "");
-        OrderItemEntity orderItemEntity = new OrderItemEntity(orderItemId, menuItemId, customerId, 10.0, 1);
-
-        // Mock repository method calls
-        Mockito.when(cartRepository.getByCustomerId(customerId)).thenReturn(cartEntity);
-        Mockito.when(menuItemRepository.findById(menuItemId)).thenReturn(Optional.of(menuItem));
-        Mockito.when(orderItemRepository.findByCartIdAndMenuItemId(cartId, menuItemId)).thenReturn(orderItemEntity);
-
-        // Perform the method under test
-        cartService.addMenuItemToCart(customerId, menuItemId);
-
-        // Verify the repository method calls
-        OrderItemEntity newOrderItem = new OrderItemEntity(orderItemId, menuItemId, cartId, 10.0, 2);
-        Mockito.verify(orderItemRepository).save(newOrderItem);
-        Mockito.verify(cartRepository).updateTotalPrice(cartId, 20.0);
+        // Verify the repository method calls, in order
+        InOrder inOrder = Mockito.inOrder(cartRepository, orderItemRepository);
+        inOrder.verify(cartRepository).addToTotalPrice(cartId, new BigDecimal("10.0"));
+        inOrder.verify(orderItemRepository).addOne(cartId, menuItemId, new BigDecimal("10.0"));
     }
 
     @Test
@@ -92,21 +68,20 @@ public class CartServiceTests {
         // Mock data
         long customerId = 1L;
         long cartId = 3L;
-        CartEntity cartEntity = new CartEntity(cartId, customerId, 21.0);
+        CartEntity cartEntity = new CartEntity(cartId, customerId, new BigDecimal("21.0"));
         List<OrderItemEntity> orderItems = List.of(
-                new OrderItemEntity(1L, 1L, cartId, 10.0, 1),
-                new OrderItemEntity(2L, 2L, cartId, 10.0, 2)
+                new OrderItemEntity(1L, 1L, cartId, new BigDecimal("10.0"), 1),
+                new OrderItemEntity(2L, 2L, cartId, new BigDecimal("10.0"), 2)
         );
         List<MenuItemEntity> menuItems = List.of(
-                new MenuItemEntity(1L, 1L, "Name1", "", 1.0, ""),
-                new MenuItemEntity(2L, 1L, "Name2", "", 10.0, "")
+                new MenuItemEntity(1L, 1L, "Name1", "", new BigDecimal("1.0"), ""),
+                new MenuItemEntity(2L, 1L, "Name2", "", new BigDecimal("10.0"), "")
         );
 
         // Mock repository method calls
         Mockito.when(cartRepository.getByCustomerId(customerId)).thenReturn(cartEntity);
         Mockito.when(orderItemRepository.getAllByCartId(cartEntity.id())).thenReturn(orderItems);
-        Mockito.when(menuItemRepository.findById(1L)).thenReturn(Optional.of(menuItems.get(0)));
-        Mockito.when(menuItemRepository.findById(2L)).thenReturn(Optional.of(menuItems.get(1)));
+        Mockito.when(menuItemRepository.findAllById(List.of(1L, 2L))).thenReturn(menuItems);
 
         // Perform the method under test
         CartDto cartDto = cartService.getCart(customerId);
@@ -115,6 +90,8 @@ public class CartServiceTests {
         Assertions.assertEquals(cartId, cartDto.id());
         Assertions.assertEquals(cartEntity.totalPrice(), cartDto.totalPrice());
         Assertions.assertEquals(orderItems.size(), cartDto.orderItems().size());
+        // one query for all the dishes, not one per order item
+        Mockito.verify(menuItemRepository, Mockito.never()).findById(Mockito.anyLong());
     }
 
     @Test
@@ -122,7 +99,7 @@ public class CartServiceTests {
         // Mock data
         long customerId = 1L;
         long cartId = 2L;
-        CartEntity cartEntity = new CartEntity(cartId, customerId, 21.0);
+        CartEntity cartEntity = new CartEntity(cartId, customerId, new BigDecimal("21.0"));
 
         // Mock repository method calls
         Mockito.when(cartRepository.getByCustomerId(customerId)).thenReturn(cartEntity);
@@ -130,8 +107,9 @@ public class CartServiceTests {
         // Perform the method under test
         cartService.clearCart(customerId);
 
-        // Verify the repository method calls
-        Mockito.verify(orderItemRepository).deleteByCartId(cartId);
-        Mockito.verify(cartRepository).updateTotalPrice(cartId, 0.0);
+        // Verify the repository method calls, in order
+        InOrder inOrder = Mockito.inOrder(cartRepository, orderItemRepository);
+        inOrder.verify(cartRepository).updateTotalPrice(cartId, BigDecimal.ZERO);
+        inOrder.verify(orderItemRepository).deleteByCartId(cartId);
     }
 }

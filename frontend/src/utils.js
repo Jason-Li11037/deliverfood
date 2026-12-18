@@ -1,17 +1,69 @@
-export const login = (credentials) => {
-  const loginUrl = `/login?username=${credentials.username}&password=${credentials.password}`;
+let onUnauthorized = () => {};
 
-  // fetch will return something called a Promise
-  return fetch(loginUrl, {
+// App registers a callback here, so any protected request that comes back 401
+// (for example after the server session expired) sends the user back to the login form
+export const setUnauthorizedHandler = (handler) => {
+  onUnauthorized = handler;
+};
+
+const failIfNotOk = (response, message) => {
+  if (response.status === 401) {
+    onUnauthorized();
+    throw Error("Your session has expired, please log in again");
+  }
+  if (response.status < 200 || response.status >= 300) {
+    throw Error(message);
+  }
+};
+
+// the server sets this cookie on every response; echoing it in a header proves the request
+// comes from our own page, since another site cannot read our cookies
+const csrfHeaders = () => {
+  const cookie = document.cookie
+    .split("; ")
+    .find((entry) => entry.startsWith("XSRF-TOKEN="));
+  return cookie ? { "X-XSRF-TOKEN": decodeURIComponent(cookie.split("=")[1]) } : {};
+};
+
+export const login = (credentials) => {
+  // Spring Security's form login reads the parameters from the request body,
+  // so the password never appears in the URL or in access logs
+  return fetch("/login", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: csrfHeaders(),
+    body: new URLSearchParams({
+      username: credentials.username,
+      password: credentials.password,
+    }),
   }).then((response) => {
+    if (response.status === 429) {
+      throw Error("Too many failed attempts, please try again later");
+    }
     if (response.status < 200 || response.status >= 300) {
       throw Error("Fail to log in");
     }
   }); // returns a promise
+};
+
+// resolves to true when the session cookie still belongs to a signed-in user
+export const isSignedIn = () => {
+  return fetch("/me").then((response) => {
+    if (response.status === 401) {
+      return false;
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw Error("Fail to check the sign-in state");
+    }
+    return true;
+  });
+};
+
+export const logout = () => {
+  return fetch("/logout", { method: "POST", headers: csrfHeaders() }).then((response) => {
+    if (response.status < 200 || response.status >= 300) {
+      throw Error("Fail to log out");
+    }
+  });
 };
 
 export const signup = (data) => {
@@ -21,9 +73,13 @@ export const signup = (data) => {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...csrfHeaders(),
     },
     body: JSON.stringify(data), // convert a JavaScript object (data) into a JSON string representation.
   }).then((response) => {
+    if (response.status === 409) {
+      throw Error("This email is already registered");
+    }
     if (response.status < 200 || response.status >= 300) {
       throw Error("Fail to sign up");
     }
@@ -63,9 +119,7 @@ export const getRestaurants = () => {
 
 export const getCart = () => {
   return fetch("/cart").then((response) => {
-    if (response.status < 200 || response.status >= 300) {
-      throw Error("Fail to get shopping cart data");
-    }
+    failIfNotOk(response, "Fail to get shopping cart data");
 
     return response.json();
   });
@@ -76,11 +130,10 @@ export const checkout = () => {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...csrfHeaders(),
     },
   }).then((response) => {
-    if (response.status < 200 || response.status >= 300) {
-      throw Error("Fail to checkout");
-    }
+    failIfNotOk(response, "Fail to checkout");
   });
 };
 
@@ -93,11 +146,10 @@ export const addItemToCart = (itemId) => {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...csrfHeaders(),
     },
     body: JSON.stringify(payload),
   }).then((response) => {
-    if (response.status < 200 || response.status >= 300) {
-      throw Error("Fail to add menu item to shopping cart");
-    }
+    failIfNotOk(response, "Fail to add menu item to shopping cart");
   });
 };

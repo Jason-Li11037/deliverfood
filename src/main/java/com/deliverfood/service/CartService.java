@@ -1,20 +1,23 @@
 package com.deliverfood.service;
 
+import java.math.BigDecimal;
 import com.deliverfood.entity.CartEntity;
 import com.deliverfood.entity.MenuItemEntity;
 import com.deliverfood.entity.OrderItemEntity;
+import com.deliverfood.exception.MenuItemNotFoundException;
 import com.deliverfood.model.CartDto;
 import com.deliverfood.model.OrderItemDto;
 import com.deliverfood.repository.CartRepository;
 import com.deliverfood.repository.MenuItemRepository;
 import com.deliverfood.repository.OrderItemRepository;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class CartService {
@@ -32,29 +35,17 @@ public class CartService {
         this.orderItemRepository = orderItemRepository;
     }
 
-    @CacheEvict(cacheNames = "cart", key = "#customerId")
     @Transactional
     public void addMenuItemToCart(long customerId, long menuItemId) {
         CartEntity cart = cartRepository.getByCustomerId(customerId);
-        MenuItemEntity menuItem = menuItemRepository.findById(menuItemId).get();
-        OrderItemEntity orderItem = orderItemRepository.findByCartIdAndMenuItemId(cart.id(), menuItem.id());
-
-        Long orderItemId;
-        int quantity;
-
-        if (orderItem == null) {
-            orderItemId = null;
-            quantity = 1;
-        } else {
-            orderItemId = orderItem.id();
-            quantity = orderItem.quantity() + 1;
-        }
-        OrderItemEntity newOrderItem = new OrderItemEntity(orderItemId, menuItemId, cart.id(), menuItem.price(), quantity);
-        orderItemRepository.save(newOrderItem);
-        cartRepository.updateTotalPrice(cart.id(), cart.totalPrice() + menuItem.price());
+        MenuItemEntity menuItem = menuItemRepository.findById(menuItemId)
+                .orElseThrow(() -> new MenuItemNotFoundException(menuItemId));
+        // Every method that changes a cart updates the carts row first. That takes the row lock,
+        // so two changes to the same cart run one after the other.
+        cartRepository.addToTotalPrice(cart.id(), menuItem.price());
+        orderItemRepository.addOne(cart.id(), menuItem.id(), menuItem.price());
     }
 
-    @Cacheable("cart")
     public CartDto getCart(Long customerId) {
         CartEntity cart = cartRepository.getByCustomerId(customerId);
         List<OrderItemEntity> orderItems = orderItemRepository.getAllByCartId(cart.id());
@@ -62,20 +53,21 @@ public class CartService {
         return new CartDto(cart, orderItemDtos);
     }
 
-    @CacheEvict(cacheNames = "cart", key = "#customerId")
     @Transactional
     public void clearCart(Long customerId) {
         CartEntity cartEntity = cartRepository.getByCustomerId(customerId);
+        cartRepository.updateTotalPrice(cartEntity.id(), BigDecimal.ZERO); // first, to take the row lock
         orderItemRepository.deleteByCartId(cartEntity.id());
-        cartRepository.updateTotalPrice(cartEntity.id(), 0.0);
     }
 
+    // one query for every dish in the cart instead of one per order item
     private List<OrderItemDto> getOrderItemDtos(List<OrderItemEntity> orderItems) {
+        List<Long> menuItemIds = orderItems.stream().map(OrderItemEntity::menuItemId).toList();
+        Map<Long, MenuItemEntity> menuItems = menuItemRepository.findAllById(menuItemIds).stream()
+                .collect(Collectors.toMap(MenuItemEntity::id, Function.identity()));
         List<OrderItemDto> orderItemDtos = new ArrayList<>();
         for (OrderItemEntity orderItem : orderItems) {
-            MenuItemEntity menuItem = menuItemRepository.findById(orderItem.menuItemId()).get();
-            OrderItemDto orderItemDto = new OrderItemDto(orderItem, menuItem);
-            orderItemDtos.add(orderItemDto);
+            orderItemDtos.add(new OrderItemDto(orderItem, menuItems.get(orderItem.menuItemId())));
         }
         return orderItemDtos;
     }

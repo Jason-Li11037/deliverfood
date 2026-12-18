@@ -21,7 +21,7 @@ CREATE TABLE carts
 (
     id          SERIAL PRIMARY KEY NOT NULL,
     customer_id INTEGER UNIQUE     NOT NULL,
-    total_price NUMERIC            NOT NULL,
+    total_price NUMERIC(10, 2)            NOT NULL,
     CONSTRAINT fk_customer FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE
 );
 
@@ -41,7 +41,7 @@ CREATE TABLE menu_items
     id            SERIAL PRIMARY KEY NOT NULL,
     restaurant_id INTEGER            NOT NULL,
     name          TEXT               NOT NULL,
-    price         NUMERIC            NOT NULL,
+    price         NUMERIC(10, 2)            NOT NULL,
     description   TEXT,
     image_url     TEXT,
     CONSTRAINT fk_restaurant FOREIGN KEY (restaurant_id) REFERENCES restaurants (id) ON DELETE CASCADE
@@ -53,8 +53,9 @@ CREATE TABLE order_items
     id           SERIAL PRIMARY KEY NOT NULL,
     menu_item_id INTEGER            NOT NULL,
     cart_id      INTEGER            NOT NULL,
-    price        NUMERIC            NOT NULL,
+    price        NUMERIC(10, 2)            NOT NULL,
     quantity     INTEGER            NOT NULL,
+    CONSTRAINT uq_cart_menu_item UNIQUE (cart_id, menu_item_id),
     CONSTRAINT fk_cart FOREIGN KEY (cart_id) REFERENCES carts (id) ON DELETE CASCADE,
     CONSTRAINT fk_menu_item FOREIGN KEY (menu_item_id) REFERENCES menu_items (id) ON DELETE CASCADE
 );

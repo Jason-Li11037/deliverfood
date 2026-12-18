@@ -1,0 +1,6 @@
+# local development only: SPRING_PROFILES_ACTIVE=dev
+# recreates the schema and seed data on every start, and enables DevRunner
+spring:
+  sql:
+    init:
+      mode: ${INIT_DB:always}

@@ -1,5 +1,6 @@
 package com.deliverfood.entity;
 
+import java.math.BigDecimal;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Table;
 
@@ -8,7 +9,7 @@ public record OrderItemEntity(
         @Id Long id,
         Long menuItemId,
         Long cartId,
-        Double price,
+        BigDecimal price,
         Integer quantity
 ) {
 }

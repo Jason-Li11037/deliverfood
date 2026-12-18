@@ -1,5 +1,6 @@
 package com.deliverfood.model;
 
+import java.math.BigDecimal;
 import com.deliverfood.entity.MenuItemEntity;
 import com.deliverfood.entity.OrderItemEntity;
 
@@ -7,7 +8,7 @@ public record OrderItemDto(
         Long orderItemId,
         Long menuItemId,
         Long restaurantId,
-        Double price,
+        BigDecimal price,
         Integer quantity,
         String menuItemName,
         String menuItemDescription,
